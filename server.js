@@ -104,39 +104,45 @@ app.post('/api/book-slot', async (req, res) => {
 // -------------------------------------------------------------
 // 4. AUTOMATED EMAIL REMINDERS (Runs every minute in background)
 // -------------------------------------------------------------
-cron.schedule('* * * * *', async () => {
-  if (!process.env.DATABASE_URL) {
-    return;
-  }
-
-  try {
-    const upcomingBookings = await db.query(
-      `SELECT a.appointment_time, u.email, u.name
-       FROM appointments a
-       JOIN users u ON a.patient_id = u.id
-       WHERE a.status = 'CONFIRMED'
-         AND a.appointment_time BETWEEN NOW() AND NOW() + INTERVAL '2 hours'`
-    );
-
-    if (upcomingBookings.rows.length > 0) {
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || 'smtp.ethereal.email',
-        port: Number(process.env.SMTP_PORT) || 587,
-        auth: {
-          user: process.env.SMTP_USER || 'test_user',
-          pass: process.env.SMTP_PASS || 'test_pass',
-        },
-      });
-
-      for (const booking of upcomingBookings.rows) {
-        console.log(`[REMINDER] Sending email reminder to ${booking.email} for session at ${booking.appointment_time}`);
-      }
+if (process.env.NODE_ENV !== 'test') {
+  cron.schedule('* * * * *', async () => {
+    if (!process.env.DATABASE_URL) {
+      return;
     }
-  } catch (err) {
-    console.error('Error running cron job:', err.message);
-  }
-});
 
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+    try {
+      const upcomingBookings = await db.query(
+        `SELECT a.appointment_time, u.email, u.name
+         FROM appointments a
+         JOIN users u ON a.patient_id = u.id
+         WHERE a.status = 'CONFIRMED'
+           AND a.appointment_time BETWEEN NOW() AND NOW() + INTERVAL '2 hours'`
+      );
+
+      if (upcomingBookings.rows.length > 0) {
+        const transporter = nodemailer.createTransport({
+          host: process.env.SMTP_HOST || 'smtp.ethereal.email',
+          port: Number(process.env.SMTP_PORT) || 587,
+          auth: {
+            user: process.env.SMTP_USER || 'test_user',
+            pass: process.env.SMTP_PASS || 'test_pass',
+          },
+        });
+
+        for (const booking of upcomingBookings.rows) {
+          console.log(`[REMINDER] Sending email reminder to ${booking.email} for session at ${booking.appointment_time}`);
+        }
+      }
+    } catch (err) {
+      console.error('Error running cron job:', err.message);
+    }
+  });
+}
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
